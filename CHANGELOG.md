@@ -1,5 +1,14 @@
 # Changelog — Obsidian Markdown Comparator
 
+## [0.9.0] — Importación de índices JSON del inventario
+
+### Nuevas funciones
+- **Abrir el JSON de `Recolectar-InventarioPC.ps1`** desde un panel y cargar sus campos como propiedades comparables con el YAML de la ficha
+- Importar arreglos de hardware como valores de lista y mantener el JSON original sin modificaciones
+- Reconocer colecciones comunes (`resultados`, `equipos`, `notas`) y objetos o listas JSON simples
+- Abrir índices JSON como argumento al iniciar `main.py`, junto con una nota Markdown opcional
+- Guardar la importación como una nota Markdown nueva sin sobrescribir el JSON ni el informe de origen
+
 ## [0.8.1] — Fix renderizado Markdown
 
 ### Correcciones

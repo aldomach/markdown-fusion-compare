@@ -9,6 +9,7 @@ Emits file_loaded(side) so MainWindow can trigger auto-compare.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -276,10 +277,53 @@ class PropsPanel(QWidget):
 
     def open_file(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Abrir archivo Markdown", "", "Markdown (*.md);;Todos (*)"
+            self, "Abrir nota o índice del inventario", "",
+            "Markdown y JSON (*.md *.json);;Markdown (*.md);;JSON (*.json);;Todos (*)"
         )
         if path:
+            self._load_path(path)
+
+    def _load_path(self, path: str):
+        """Load a Markdown note or import a JSON inventory source."""
+        if Path(path).suffix.lower() == ".json":
+            self._load_inventory_json(path)
+        else:
             self._load_file(path)
+
+    def _load_inventory_json(self, path: str):
+        from core.inventory_json import get_inventory_records, load_inventory_manifest
+        from PySide6.QtWidgets import QInputDialog
+
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+            results = get_inventory_records(data)
+            if not results:
+                raise ValueError("El JSON no contiene registros para comparar.")
+            if len(results) == 1:
+                index = 0
+            else:
+                labels = [
+                    f"{i + 1}. {item.get('equipo') or item.get('destino') or item.get('nombre') or item.get('hostname') or 'Sin nombre'}"
+                    if isinstance(item, dict) else f"Registro {i + 1}"
+                    for i, item in enumerate(results)
+                ]
+                choice, ok = QInputDialog.getItem(
+                    self, "Elegir equipo", "Registro del JSON:", labels, 0, False
+                )
+                if not ok:
+                    return
+                index = labels.index(choice)
+            display_name, props, body = load_inventory_manifest(path, index)
+        except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.critical(self, "Error al importar JSON", str(exc))
+            return
+
+        self.note.load_import(props, body)
+        self._sync_ui_from_note()
+        self.path_lbl.setText(f"JSON: {display_name}")
+        self.path_lbl.setToolTip(f"Importado desde {path}; guardalo como una nueva nota Markdown.")
+        self.save_btn.setEnabled(True)
+        self.file_loaded.emit(self.side)
 
     def _load_file(self, path: str):
         self.note.load(path)

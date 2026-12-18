@@ -85,6 +85,14 @@ class NoteFile:
         self._dirty = False
         self.filepath = None
 
+    def load_import(self, props: dict, body: str) -> None:
+        """Load external data as an unsaved note, without retaining its source path."""
+        self.filepath = None
+        self._props = copy.deepcopy(props)
+        self._body = body
+        self._history.clear()
+        self._dirty = False
+
     # ── Mutation (always push history first) ──────────────────────────────
 
     def _push_history(self) -> None:

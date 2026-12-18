@@ -35,6 +35,14 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
 - Los cambios se simulan en memoria; no se escribe nada en disco hasta que el usuario haga clic en **Guardar**
 - Soporte de argumentos por línea de comandos para abrir los dos archivos directamente al lanzar la app
 
+### Importar relevamientos JSON del inventario
+- Abrí el JSON que devuelve `inventario/Recolectar-InventarioPC.ps1` desde cualquiera de los paneles; no uses `indice.json` del recolector SSH para comparar hardware
+- Carga cada campo del relevamiento como propiedad del panel, incluidos hostname, CPU, RAM, BIOS, discos e interfaces de red
+- Convierte los arreglos de componentes en valores de lista para compararlos y copiarlos como propiedades
+- Si el JSON contiene varios equipos, permite elegir cuál importar
+- Admite índices con varios registros y también objetos o listas JSON simples
+- El JSON se usa como fuente. **Guardar** solicita una ruta Markdown nueva, por lo que no modifica el archivo de relevamiento
+
 ### Plantillas
 - Guarda un archivo `.md` con el frontmatter YAML en blanco a partir de las propiedades de ambos archivos
 - Selección granular de qué propiedades incluir en la plantilla
@@ -66,12 +74,18 @@ pip install -r requirements.txt
 
 **Interfaz gráfica:**
 ```bash
-python obsidian_compare_0.0.1.py
+python main.py
 ```
 
 **Abriendo archivos directamente desde la terminal:**
 ```bash
-python obsidian_compare_0.0.1.py nota_a.md nota_b.md
+python main.py nota_a.md nota_b.md
+```
+
+También podés iniciar la comparación directamente con el índice JSON y una nota:
+
+```bash
+python main.py indice.json nota.md
 ```
 
 Una vez abierta la app:
