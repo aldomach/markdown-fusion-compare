@@ -2,7 +2,7 @@
 
 Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidian. Permite copiar propiedades YAML y contenido de forma bidireccional, con previsualización de cambios antes de guardar.
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue) ![PySide6](https://img.shields.io/badge/PySide6-6.x-green) ![Version](https://img.shields.io/badge/version-0.10.0-orange)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue) ![PySide6](https://img.shields.io/badge/PySide6-6.x-green) ![Version](https://img.shields.io/badge/version-0.11.0-orange)
 
 <img width="1280" height="700" alt="20260513-165028_python" src="https://github.com/user-attachments/assets/ca5b6fa7-76e3-45d7-9541-29e6c0cb8368" />
 <img width="1282" height="732" alt="20260513-165155_python" src="https://github.com/user-attachments/assets/76b9dff7-2724-442f-89a1-6301b0f9f52b" />
@@ -43,6 +43,11 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
 - Admite índices con varios registros y también objetos o listas JSON simples
 - El JSON se usa como fuente. **Guardar** solicita una ruta Markdown nueva, por lo que no modifica el archivo de relevamiento
 
+### Filtro de propiedades
+- Al escribir en el campo de la pestaña **Propiedades YAML** quedan visibles solo las que coinciden en nombre o contenido
+- "Todo" y las acciones por lote no tocan lo que el filtro oculta
+- Enter o 🔍 buscan el texto en el cuerpo de la nota
+
 ### Barra de inventario
 - **Leer PC** releva un equipo Linux por SSH con clave (sin contraseña); el equipo necesita `python3`
 - Si la huella del equipo es nueva o cambió, la muestra y pide confirmación antes de registrarla
@@ -50,6 +55,12 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
 - **Marcar distintos** y **Aplicar marcados →** pasan los datos a la ficha, con confirmación, backup en `inventario/backups-fichas` de la bóveda y registro en incidencias
 - Cada lectura por SSH queda en `inventario/historial-mac` de la bóveda
 - El **Abrir JSON** de la barra adapta la lectura a las propiedades de la ficha; el **Abrir…** de cada panel carga todos los campos del JSON
+
+### Relevar desde la consola
+```bash
+python relevar.py 192.168.0.10 192.168.0.11
+```
+Guarda un JSON por PC en el historial de la bóveda elegida en la app (o en `--salida CARPETA`) y no modifica fichas. Abrilo con **Abrir JSON** en la barra de inventario.
 
 ### Plantillas
 - Guarda un archivo `.md` con el frontmatter YAML en blanco a partir de las propiedades de ambos archivos

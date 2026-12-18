@@ -26,7 +26,7 @@ from PySide6.QtGui import QCursor
 from ui.body_editor import BodyEditor
 
 from core.models import NoteFile
-from core.utils import now_timestamp, is_empty_value, convert_value_to_wikilink
+from core.utils import fold, now_timestamp, is_empty_value, convert_value_to_wikilink
 from core.compare import compare_props, LEFT_ONLY, RIGHT_ONLY
 from ui.prop_row import (
     PropRow,
@@ -179,7 +179,9 @@ class PropsPanel(QWidget):
 
         self._search_edit = QLineEdit()
         self._search_edit.setObjectName("SearchEdit")
-        self._search_edit.setPlaceholderText("Buscar en cuerpo / agregar propiedad…")
+        self._search_edit.setPlaceholderText("Filtrar propiedades · Enter busca en el cuerpo")
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(self._apply_filter)
         self._search_edit.setFixedHeight(26)
         self._search_edit.returnPressed.connect(self._search_in_body)
         bl.addWidget(self._search_edit, stretch=1)
@@ -474,6 +476,20 @@ class PropsPanel(QWidget):
 
         self.props_layout.insertWidget(self.props_layout.count() - 1, container)
         self.prop_rows[key] = row
+        container.setHidden(not self._matches_filter(key))
+
+    # ── Filter ────────────────────────────────────────────────────────────
+
+    def _matches_filter(self, key: str) -> bool:
+        """True si el texto escrito está en el nombre o en el valor (sin mayúsculas ni tildes)."""
+        term = fold(self._search_edit.text().strip())
+        value = self.note.props.get(key, "")
+        items = value if isinstance(value, list) else [value]
+        return not term or any(term in fold(str(t)) for t in (key, *items))
+
+    def _apply_filter(self):
+        for key, cb in self.row_checks.items():
+            cb.parentWidget().setHidden(not self._matches_filter(key))
 
     # ── Search / add-as-prop ──────────────────────────────────────────────
 
@@ -619,10 +635,13 @@ class PropsPanel(QWidget):
 
     def _toggle_all(self, state):
         for cb in self.row_checks.values():
-            cb.setChecked(bool(state))
+            if not cb.parentWidget().isHidden():
+                cb.setChecked(bool(state))
 
     def _selected_keys(self) -> list[str]:
-        return [k for k, cb in self.row_checks.items() if cb.isChecked()]
+        """Marcadas y visibles: lo que el filtro oculta no se toca."""
+        return [k for k, cb in self.row_checks.items()
+                if cb.isChecked() and not cb.parentWidget().isHidden()]
 
     def _bulk_apply(self):
         idx = self.bulk_combo.currentIndex()

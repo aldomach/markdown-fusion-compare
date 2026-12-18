@@ -4,10 +4,17 @@ Pure utility functions: wikilink conversion, value inspection, body deduplicatio
 No Qt dependencies.
 """
 
+import unicodedata
 from datetime import datetime
 
 
 # ── WikiLink helpers ──────────────────────────────────────────────────────────
+
+def fold(text: str) -> str:
+    """Texto sin mayúsculas ni tildes, para comparar búsquedas."""
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
 
 def to_wikilink(value: str) -> str:
     """Wrap a plain string as a WikiLink: [[value]]."""

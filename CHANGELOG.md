@@ -1,5 +1,16 @@
 # Changelog — Obsidian Markdown Comparator
 
+## [0.11.0] — Filtro de propiedades y relevamiento por consola
+
+### Nuevas funciones
+- **Filtro al escribir** — el campo de la pestaña de propiedades muestra solo las que
+  coinciden en nombre o contenido, sin distinguir mayúsculas ni tildes
+- **`relevar.py`** — releva una o varias PCs Linux por SSH y guarda un JSON por equipo
+  para abrir con «Abrir JSON» en la barra de inventario
+
+### Cambios
+- "Todo" y las acciones por lote solo alcanzan a las propiedades visibles en el filtro
+
 ## [0.10.0] — Barra de inventario y guardado que conserva el formato
 
 Fusión de `markdown-fusion-compare-inventario-v3`, que partía de la 0.0.7.
