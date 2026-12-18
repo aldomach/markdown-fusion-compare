@@ -62,6 +62,7 @@ class PropsPanel(QWidget):
         self.row_checks:  dict[str, QCheckBox] = {}
         self._status_map: dict[str, str]       = {}   # key → compare status
         self._updated_checkbox: QCheckBox | None = None
+        self.sort_mode = "asc"   # asc | desc | other
         self._build_ui()
 
     # ── UI construction ───────────────────────────────────────────────────
@@ -209,9 +210,14 @@ class PropsPanel(QWidget):
     def _build_bulk_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("BulkBar")
-        bl = QHBoxLayout(bar)
-        bl.setContentsMargins(8, 4, 8, 4)
-        bl.setSpacing(6)
+        # Dos filas: en una sola, la ventana no entra en pantallas de 1920 px
+        outer = QVBoxLayout(bar)
+        outer.setContentsMargins(8, 4, 8, 4)
+        outer.setSpacing(4)
+        bl, second = QHBoxLayout(), QHBoxLayout()
+        for row in (bl, second):
+            row.setSpacing(6)
+            outer.addLayout(row)
 
         self.select_all_cb = QCheckBox("Todo")
         self.select_all_cb.stateChanged.connect(self._toggle_all)
@@ -235,6 +241,18 @@ class PropsPanel(QWidget):
         copy_btn.clicked.connect(self._bulk_copy_selected)
         bl.addWidget(copy_btn)
 
+        empty_btn = QPushButton("→ A vacíos")
+        empty_btn.setObjectName("BulkApplyBtn")
+        empty_btn.setFixedHeight(26)
+        empty_btn.setToolTip("Copia lo marcado al otro panel solo si esa propiedad existe allá y está vacía")
+        empty_btn.clicked.connect(self._bulk_copy_to_empty)
+        bl.addWidget(empty_btn)
+
+        bl.addStretch()
+
+        # ── Segunda fila ──────────────────────────────────────────────────
+        bl = second
+
         # ── Add property ──────────────────────────────────────────────────
         add_prop_btn = QPushButton("＋ Propiedad")
         add_prop_btn.setObjectName("AddPropBtn")
@@ -242,6 +260,13 @@ class PropsPanel(QWidget):
         add_prop_btn.setToolTip("Agregar nueva propiedad vacía")
         add_prop_btn.clicked.connect(self._prompt_add_prop)
         bl.addWidget(add_prop_btn)
+
+        self.sort_combo = QComboBox()
+        self.sort_combo.setFixedHeight(26)
+        self.sort_combo.addItems(["A → Z", "Z → A", "Como el otro panel"])
+        self.sort_combo.currentIndexChanged.connect(
+            lambda i: self.set_sort(("asc", "desc", "other")[i]))
+        bl.addWidget(self.sort_combo)
 
         bl.addStretch()
 
@@ -343,12 +368,13 @@ class PropsPanel(QWidget):
         # Sync body from editor: silent sync (no undo point for save itself)
         if not self._body_editor_widget._show_yaml:
             self.note.set_body_silent(self.body_edit.toPlainText())
-        if not self.note.filepath:
+        path = self.note.filepath
+        if not path:
             path, _ = QFileDialog.getSaveFileName(self, "Guardar", "", "Markdown (*.md)")
             if not path:
                 return
         try:
-            saved_path = self.note.save()
+            saved_path = self.note.save(path)
             self.path_lbl.setText(Path(saved_path).name)
             self.path_lbl.setToolTip(saved_path)
             QMessageBox.information(self, "Guardado", f"Archivo guardado:\n{saved_path}")
@@ -383,13 +409,42 @@ class PropsPanel(QWidget):
         self.prop_rows.clear()
         self.row_checks.clear()
 
-        for key in self.note.sorted_keys():
+        for key in self.ordered_keys():
             status     = self._status_map.get(key, "")
             paired     = (other_props is None) or (key in other_props) or (
                 status not in (LEFT_ONLY, RIGHT_ONLY, "")
             )
             other_val  = other_props.get(key) if other_props is not None else None
             self._insert_row(key, self.note.props[key], paired, status, other_val)
+
+    def ordered_keys(self) -> list[str]:
+        keys = sorted(self.note.props, key=str.lower)
+        if self.sort_mode == "desc":
+            return keys[::-1]
+        if self.sort_mode == "other":
+            mw = self._main_window()
+            other = (mw.right_panel if self.side == "left" else mw.left_panel) if mw else None
+            if other is not None:
+                rank = {k: i for i, k in enumerate(other.ordered_keys_basic())}
+                return sorted(keys, key=lambda k: (rank.get(k, len(rank)), k.lower()))
+        return keys
+
+    def ordered_keys_basic(self) -> list[str]:
+        keys = sorted(self.note.props, key=str.lower)
+        return keys[::-1] if self.sort_mode == "desc" else keys
+
+    def set_sort(self, mode: str):
+        self.sort_mode = mode
+        idx = {"asc": 0, "desc": 1, "other": 2}[mode]
+        if self.sort_combo.currentIndex() != idx:
+            self.sort_combo.blockSignals(True)
+            self.sort_combo.setCurrentIndex(idx)
+            self.sort_combo.blockSignals(False)
+        mw = self._main_window()
+        if mw:
+            mw._recompare(silent=True)
+        else:
+            self.rebuild_rows()
 
     def _insert_row(self, key: str, val, paired: bool = True,
                     status: str = "", other_val=None):
@@ -610,6 +665,29 @@ class PropsPanel(QWidget):
         if keys and mw:
             mw._recompare(silent=True)
             mw.statusBar().showMessage(f"{len(keys)} propiedad(es) copiada(s).")
+
+    def _bulk_copy_to_empty(self):
+        """Copia lo marcado solo donde el destino tiene la propiedad vacía (no pisa datos)."""
+        mw = self._main_window()
+        if not mw:
+            return
+        import copy as _copy
+        dst = mw.right_panel if self.side == "left" else mw.left_panel
+
+        def blank(v):
+            return v in ([], None) or str(v).strip().strip("'\"") in ("", "null", "~")
+
+        done, skipped = [], []
+        for key in self._selected_keys():
+            src_val = self.note.props[key]
+            if key in dst.note.props and blank(dst.note.props[key]) and not blank(src_val):
+                dst.set_prop(key, _copy.deepcopy(src_val))
+                done.append(key)
+            else:
+                skipped.append(key)
+        mw._recompare(silent=True)
+        mw.statusBar().showMessage(
+            f"Copiadas a vacíos: {len(done)}. Omitidas (no existe en destino, tiene dato o no hay dato): {len(skipped)}.")
 
     # ── Row action dispatcher (shared by single-row menu + bulk) ──────────
 

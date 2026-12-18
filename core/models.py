@@ -6,6 +6,7 @@ No Qt dependencies.
 
 from __future__ import annotations
 import copy
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -62,6 +63,7 @@ class NoteFile:
         props, body = parse_frontmatter(content)
         self._props = props
         self._body = body
+        self._orig = (copy.deepcopy(props), body, Path(filepath).resolve())
         self._history.clear()
         self._dirty = False
 
@@ -70,15 +72,23 @@ class NoteFile:
         target = filepath or self.filepath
         if not target:
             raise ValueError("No filepath specified")
+        orig = getattr(self, "_orig", None)
+        # El parche solo vale sobre el mismo archivo que se cargó: en otro mezclaría contenidos
+        if orig and Path(target).exists() and Path(target).resolve() == orig[2]:
+            # Parche quirúrgico: no reescribe comentarios, formato ni líneas que no cambiaron
+            from inventario.vault import patch_file
+            patch_file(target, orig[0], self._props, orig[1], self._body)
+        else:
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(serialize_frontmatter(self._props, self._body))
         self.filepath = target
-        content = serialize_frontmatter(self._props, self._body)
-        with open(target, "w", encoding="utf-8") as f:
-            f.write(content)
+        self._orig = (copy.deepcopy(self._props), self._body, Path(target).resolve())
         self._dirty = False
         return target
 
     def new_empty(self) -> None:
         """Reset to a blank in-memory file."""
+        self._orig = None
         self._props = {}
         self._body = ""
         self._history.clear()
@@ -88,6 +98,7 @@ class NoteFile:
     def load_import(self, props: dict, body: str) -> None:
         """Load external data as an unsaved note, without retaining its source path."""
         self.filepath = None
+        self._orig = None
         self._props = copy.deepcopy(props)
         self._body = body
         self._history.clear()

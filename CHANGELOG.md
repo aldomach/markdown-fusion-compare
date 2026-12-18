@@ -1,5 +1,26 @@
 # Changelog — Obsidian Markdown Comparator
 
+## [0.10.0] — Barra de inventario y guardado que conserva el formato
+
+Fusión de `markdown-fusion-compare-inventario-v3`, que partía de la 0.0.7.
+
+### Nuevas funciones
+- **Barra de inventario** — lee una PC Linux por SSH (o un JSON), verifica la huella
+  del equipo, busca su ficha por MAC, marca las diferencias y aplica las elegidas
+  con backup y registro en incidencias
+- **Historial por MAC** — guarda cada lectura por SSH y avisa si cambió o rotó un disco
+- **→ A vacíos** — copia lo marcado solo donde el destino tiene la propiedad vacía
+- **Orden de propiedades** — A → Z, Z → A o como el otro panel
+
+### Cambios
+- **Guardar** solo modifica las líneas que cambiaron en la nota cargada y deja un
+  backup en `~/.markdown-fusion-compare/backups`
+- La barra de acciones por lote pasa a dos filas para que la ventana entre en pantalla
+
+### Correcciones
+- Guardar una nota nueva o importada de JSON fallaba con "No filepath specified"
+- Guardar sobre un archivo distinto del cargado ya no mezcla los dos contenidos
+
 ## [0.9.0] — Importación de índices JSON del inventario
 
 ### Nuevas funciones

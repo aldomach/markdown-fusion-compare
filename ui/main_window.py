@@ -22,6 +22,7 @@ from core.utils import merge_body, find_common_words, apply_wikilinks_to_body
 from core.yaml_parser import serialize_frontmatter
 from ui.props_panel import PropsPanel
 from ui.dialogs import BodyCopyDialog, TemplateSaveDialog
+from ui.inventory_bar import InventoryBar
 
 
 class MainWindow(QMainWindow):
@@ -65,6 +66,7 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([500, 500])
 
         root.addWidget(self.splitter, stretch=1)
+        root.addWidget(InventoryBar(self), stretch=0)
         root.addWidget(self._build_bottom_bar(), stretch=0)
 
     def _build_bottom_bar(self) -> QFrame:
