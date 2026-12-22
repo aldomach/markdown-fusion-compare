@@ -30,7 +30,7 @@ from core.utils import fold, now_timestamp, is_empty_value, convert_value_to_wik
 from core.compare import compare_props, EQUAL, LEFT_ONLY, RIGHT_ONLY
 from ui.prop_row import (
     PropRow,
-    ACTION_COPY, ACTION_COPY_EMPTY, ACTION_ADD_LIST,
+    ACTION_COPY, ACTION_COMPLETE, ACTION_FILL_EMPTY, ACTION_COPY_EMPTY, ACTION_ADD_LIST,
     ACTION_COPY_WIKI, ACTION_CONVERT_WIKI, ACTION_DELETE,
 )
 
@@ -39,13 +39,14 @@ if TYPE_CHECKING:
 
 
 # ── Bulk action definitions (label, action_id) ────────────────────────────────
+# ACTION_COPY y ACTION_COMPLETE no están acá: tienen botón propio.
 # Keep action_ids in sync with ACTION_* constants in prop_row.py
 
 BULK_ACTIONS: list[tuple[str, str]] = [
-    ("→ Copiar a otro panel",              ACTION_COPY),
-    ("→ Copiar vacía a otro panel",        ACTION_COPY_EMPTY),
-    ("→ Agregar como ítem de lista",       ACTION_ADD_LIST),
-    ("→ Copiar como WikiLink",             ACTION_COPY_WIKI),
+    ("Copiar solo si existe vacía",        ACTION_FILL_EMPTY),
+    ("Crear vacía si no existe",           ACTION_COPY_EMPTY),
+    ("Agregar como ítem de lista",         ACTION_ADD_LIST),
+    ("Copiar como WikiLink (reemplaza)",   ACTION_COPY_WIKI),
     ("⟳ Convertir a WikiLink (aquí)",     ACTION_CONVERT_WIKI),
     ("🗑 Eliminar seleccionadas",          ACTION_DELETE),
 ]
@@ -244,11 +245,11 @@ class PropsPanel(QWidget):
         add_button(bl, "Marcar distintos",
                    "Marca las propiedades de este panel que tienen dato y son distintas en el otro",
                    self.mark_different)
-        add_button(bl, to_other("Copiar marcados"), "Copia lo marcado al otro panel, sin guardar el archivo",
-                   self._bulk_copy_selected)
-        add_button(bl, to_other("Solo a vacíos"),
-                   "Copia lo marcado al otro panel solo si esa propiedad existe allá y está vacía",
-                   self._bulk_copy_to_empty)
+        add_button(bl, to_other("Copiar marcados"), "Copia lo marcado al otro panel: crea lo que falta y reemplaza lo que ya existe",
+                   lambda: self._run_bulk(ACTION_COPY, "Copiar marcados"))
+        add_button(bl, to_other("Completar"),
+                   "Copia lo marcado solo si en el otro panel no existe o está vacío. Nunca pisa contenido",
+                   lambda: self._run_bulk(ACTION_COMPLETE, "Completar"))
         bl.addStretch()
 
         # ── Segunda fila ──────────────────────────────────────────────────
@@ -689,7 +690,10 @@ class PropsPanel(QWidget):
         idx = self.bulk_combo.currentIndex()
         if idx < 0 or idx >= len(BULK_ACTIONS):
             return
-        _, action_id = BULK_ACTIONS[idx]
+        label, action_id = BULK_ACTIONS[idx]
+        self._run_bulk(action_id, label)
+
+    def _run_bulk(self, action_id: str, label: str):
         keys = self._selected_keys()
         if not keys:
             return
@@ -704,48 +708,11 @@ class PropsPanel(QWidget):
                 return
 
         mw = self._main_window()
-        for key in keys:
-            row = self.prop_rows.get(key)
-            if row:
-                self._dispatch_action(action_id, self.side, row, mw)
+        done = sum(self._dispatch_action(action_id, self.side, self.prop_rows[key], mw) for key in keys)
 
         if mw:
             mw._recompare(silent=True)
-            mw.statusBar().showMessage(f"Acción '{self.bulk_combo.currentText()}' aplicada a {len(keys)} fila(s).")
-
-    def _bulk_copy_selected(self):
-        """Quick copy of selected keys to the other panel."""
-        mw = self._main_window()
-        if not mw:
-            return
-        dst = mw.right_panel if self.side == "left" else mw.left_panel
-        keys = self._selected_keys()
-        import copy as _copy
-        for key in keys:
-            dst.set_prop(key, _copy.deepcopy(self.note.props[key]))
-        if keys and mw:
-            mw._recompare(silent=True)
-            mw.statusBar().showMessage(f"{len(keys)} propiedad(es) copiada(s).")
-
-    def _bulk_copy_to_empty(self):
-        """Copia lo marcado solo donde el destino tiene la propiedad vacía (no pisa datos)."""
-        mw = self._main_window()
-        if not mw:
-            return
-        import copy as _copy
-        dst = mw.right_panel if self.side == "left" else mw.left_panel
-
-        done, skipped = [], []
-        for key in self._selected_keys():
-            src_val = self.note.props[key]
-            if key in dst.note.props and is_blank(dst.note.props[key]) and not is_blank(src_val):
-                dst.set_prop(key, _copy.deepcopy(src_val))
-                done.append(key)
-            else:
-                skipped.append(key)
-        mw._recompare(silent=True)
-        mw.statusBar().showMessage(
-            f"Copiadas a vacíos: {len(done)}. Omitidas (no existe en destino, tiene dato o no hay dato): {len(skipped)}.")
+            mw.statusBar().showMessage(f"{label}: {done} aplicada(s), {len(keys) - done} sin tocar.")
 
     # ── Row action dispatcher (shared by single-row menu + bulk) ──────────
 
@@ -755,10 +722,11 @@ class PropsPanel(QWidget):
         if mw:
             mw._recompare(silent=True)
 
-    def _dispatch_action(self, action: str, side: str, row: PropRow, mw):
+    def _dispatch_action(self, action: str, side: str, row: PropRow, mw) -> bool:
         """
         Central dispatcher for all property actions.
         Used by both single-row menu and bulk apply.
+        Devuelve False si no correspondía tocar la propiedad.
         """
         import copy as _copy
 
@@ -774,9 +742,24 @@ class PropsPanel(QWidget):
             dst_panel.set_prop(key, _copy.deepcopy(value))
             if mw: mw.statusBar().showMessage(f"'{key}' copiada.")
 
+        elif action in (ACTION_COMPLETE, ACTION_FILL_EMPTY):
+            exists = key in dst_panel.note.props
+            if exists:
+                applies = is_blank(dst_panel.note.props[key]) and not is_blank(value)
+            else:
+                applies = action == ACTION_COMPLETE
+            if not applies:
+                if mw: mw.statusBar().showMessage(f"'{key}' sin tocar en el otro panel.")
+                return False
+            dst_panel.set_prop(key, _copy.deepcopy(value))
+            if mw: mw.statusBar().showMessage(f"'{key}' completada.")
+
         elif action == ACTION_COPY_EMPTY:
+            if key in dst_panel.note.props:
+                if mw: mw.statusBar().showMessage(f"'{key}' ya existe en el otro panel: sin tocar.")
+                return False
             dst_panel.set_prop_empty(key)
-            if mw: mw.statusBar().showMessage(f"'{key}' copiada vacía.")
+            if mw: mw.statusBar().showMessage(f"'{key}' creada vacía.")
 
         elif action == ACTION_ADD_LIST:
             items = value if isinstance(value, list) else [value]
@@ -801,9 +784,10 @@ class PropsPanel(QWidget):
                     QMessageBox.Yes | QMessageBox.No,
                 )
                 if reply != QMessageBox.Yes:
-                    return
+                    return False
             src_panel.delete_prop(key)
             if mw: mw.statusBar().showMessage(f"'{key}' eliminada.")
+        return True
 
     # ── Inline edit callback ───────────────────────────────────────────────
 

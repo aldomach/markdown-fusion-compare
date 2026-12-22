@@ -5,6 +5,7 @@
 ### Nuevas funciones
 - **Inventario de PCs Windows** — por SSH, o «Esta PC» para la computadora donde corre la app
 - **Usuario y contraseña** — alternativa a la clave SSH; la contraseña no se guarda
+- **Completar** — copia al otro panel solo lo que falta o está vacío, sin pisar contenido
 - **Marcar distintos** y **Ordenar el otro igual** en los dos paneles, para cualquier nota
 
 ### Cambios
@@ -12,6 +13,11 @@
   módulo tienen nombres más claros y explicación al pasar el mouse
 - El módulo avisa antes de descartar cambios sin guardar en los paneles
 - Reordenar conserva las propiedades marcadas
+- «→ A vacíos» pasa a la lista de acciones como «Copiar solo si existe vacía»; la lista
+  ya no repite lo que hacen los botones
+
+### Correcciones
+- «Copiar vacía» borraba el contenido si la propiedad ya existía; ahora solo la crea si falta
 - **Menú Módulos** — la barra de inventario sale de la ventana principal y pasa a
   «Inventario de PCs», una ventana aparte con los mismos botones ordenados en pasos
 - La ventana del módulo muestra sus propios mensajes de estado y, si se cierra y se

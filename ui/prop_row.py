@@ -24,8 +24,10 @@ from core.compare import (
 
 
 # ── Action constants ──────────────────────────────────────────────────────────
-ACTION_COPY         = "copy"
-ACTION_COPY_EMPTY   = "copy_empty"
+ACTION_COPY         = "copy"          # siempre: crea o reemplaza
+ACTION_COMPLETE     = "complete"      # si en el otro no existe o está vacía
+ACTION_FILL_EMPTY   = "fill_empty"    # solo si en el otro existe y está vacía
+ACTION_COPY_EMPTY   = "copy_empty"    # solo si en el otro no existe: la crea sin contenido
 ACTION_ADD_LIST     = "add_list"
 ACTION_COPY_WIKI    = "copy_wiki"
 ACTION_CONVERT_WIKI = "convert_wiki"
@@ -280,11 +282,13 @@ class PropRow(QFrame):
                 lambda: self.action_requested.emit(action_id, self.side, self)
             )
 
-        add(f"{arr} Copiar a {other}",                     ACTION_COPY)
-        add(f"{arr} Copiar vacía a {other}",               ACTION_COPY_EMPTY)
+        add(f"{arr} Copiar a {other} (reemplaza)",         ACTION_COPY)
+        add(f"{arr} Completar en {other} (si falta o está vacía)", ACTION_COMPLETE)
+        add(f"{arr} Copiar a {other} solo si existe vacía", ACTION_FILL_EMPTY)
+        add(f"{arr} Crear vacía en {other} si no existe",  ACTION_COPY_EMPTY)
         add(f"{arr} Agregar como ítem de lista a {other}", ACTION_ADD_LIST)
         menu.addSeparator()
-        add(f"{arr} Copiar como WikiLink a {other}",       ACTION_COPY_WIKI)
+        add(f"{arr} Copiar como WikiLink a {other} (reemplaza)", ACTION_COPY_WIKI)
 
         val_str = str(self.value) if not isinstance(self.value, list) else ""
         if not is_empty_value(self.value) and not is_wikilink(val_str):

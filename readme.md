@@ -16,12 +16,15 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
 - Visualización lado a lado de las propiedades de ambos archivos, ordenadas alfabéticamente para facilitar la comparación visual
 - Las propiedades que solo existen en uno de los archivos se resaltan con borde de color
 - Por cada propiedad se puede elegir entre:
-  - Copiar al otro archivo (reemplaza el valor)
+  - Copiar al otro archivo (lo crea o reemplaza el valor)
+  - Completar: copia solo si en el otro archivo no existe o está vacía, nunca pisa contenido
+  - Copiar solo si existe vacía: no crea propiedades nuevas
+  - Crear vacía si no existe: agrega el nombre sin contenido y no toca las que ya están
   - Agregar como ítem de lista (no reemplaza, suma al array)
   - Copiar convertido a WikiLink (`[[enlace]]`)
   - Convertir a WikiLink en el mismo panel
 - **Marcar distintos** (en los dos paneles) marca lo que tiene dato y es distinto en el otro archivo
-- **Copiar marcados** y **Solo a vacíos** pasan lo marcado al otro panel, sin guardar el archivo
+- **Copiar marcados** (reemplaza) y **Completar** (no pisa contenido) pasan lo marcado al otro panel, sin guardar el archivo
 - **Ordenar el otro igual** pone el otro panel en el mismo orden (A → Z o Z → A)
 - Conversión por lote: seleccioná múltiples propiedades con checkboxes y convertí todas a WikiLink de una vez
 
