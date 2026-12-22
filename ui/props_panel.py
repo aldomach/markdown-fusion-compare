@@ -2,7 +2,7 @@
 ui/props_panel.py
 PropsPanel: full panel for one markdown file.
 Contains: header (open/new/save/undo), path label, tabs (props / body).
-Bulk bar: select-all checkbox + action combo + apply button + copy-selected button.
+Bulk bar: marcar y copiar al otro panel / acciones por lote / orden.
 Delegates all data mutations through NoteFile (core/models.py).
 Emits file_loaded(side) so MainWindow can trigger auto-compare.
 """
@@ -27,7 +27,7 @@ from ui.body_editor import BodyEditor
 
 from core.models import NoteFile
 from core.utils import fold, now_timestamp, is_empty_value, convert_value_to_wikilink
-from core.compare import compare_props, LEFT_ONLY, RIGHT_ONLY
+from core.compare import compare_props, EQUAL, LEFT_ONLY, RIGHT_ONLY
 from ui.prop_row import (
     PropRow,
     ACTION_COPY, ACTION_COPY_EMPTY, ACTION_ADD_LIST,
@@ -49,6 +49,10 @@ BULK_ACTIONS: list[tuple[str, str]] = [
     ("⟳ Convertir a WikiLink (aquí)",     ACTION_CONVERT_WIKI),
     ("🗑 Eliminar seleccionadas",          ACTION_DELETE),
 ]
+
+
+def is_blank(value) -> bool:
+    return value in ([], None) or str(value).strip().strip("'\"") in ("", "null", "~")
 
 
 class PropsPanel(QWidget):
@@ -212,18 +216,43 @@ class PropsPanel(QWidget):
     def _build_bulk_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("BulkBar")
-        # Dos filas: en una sola, la ventana no entra en pantallas de 1920 px
+        # Tres filas: marcar y copiar / acciones / orden. En menos, la ventana no entra en pantalla
         outer = QVBoxLayout(bar)
         outer.setContentsMargins(8, 4, 8, 4)
         outer.setSpacing(4)
-        bl, second = QHBoxLayout(), QHBoxLayout()
-        for row in (bl, second):
+        bl, second, third = QHBoxLayout(), QHBoxLayout(), QHBoxLayout()
+        for row in (bl, second, third):
             row.setSpacing(6)
             outer.addLayout(row)
 
         self.select_all_cb = QCheckBox("Todo")
         self.select_all_cb.stateChanged.connect(self._toggle_all)
         bl.addWidget(self.select_all_cb)
+
+        def add_button(layout, label, tooltip, slot):
+            button = QPushButton(label)
+            button.setObjectName("BulkApplyBtn")
+            button.setFixedHeight(26)
+            button.setToolTip(tooltip)
+            button.clicked.connect(lambda _=False: slot())
+            layout.addWidget(button)
+
+        # La flecha apunta al otro panel
+        def to_other(text):
+            return f"{text} →" if self.side == "left" else f"← {text}"
+
+        add_button(bl, "Marcar distintos",
+                   "Marca las propiedades de este panel que tienen dato y son distintas en el otro",
+                   self.mark_different)
+        add_button(bl, to_other("Copiar marcados"), "Copia lo marcado al otro panel, sin guardar el archivo",
+                   self._bulk_copy_selected)
+        add_button(bl, to_other("Solo a vacíos"),
+                   "Copia lo marcado al otro panel solo si esa propiedad existe allá y está vacía",
+                   self._bulk_copy_to_empty)
+        bl.addStretch()
+
+        # ── Segunda fila ──────────────────────────────────────────────────
+        bl = second
 
         self.bulk_combo = QComboBox()
         self.bulk_combo.setFixedHeight(26)
@@ -237,23 +266,7 @@ class PropsPanel(QWidget):
         apply_btn.clicked.connect(self._bulk_apply)
         bl.addWidget(apply_btn)
 
-        copy_btn = QPushButton("→ Copiar sel.")
-        copy_btn.setObjectName("BulkApplyBtn")
-        copy_btn.setFixedHeight(26)
-        copy_btn.clicked.connect(self._bulk_copy_selected)
-        bl.addWidget(copy_btn)
-
-        empty_btn = QPushButton("→ A vacíos")
-        empty_btn.setObjectName("BulkApplyBtn")
-        empty_btn.setFixedHeight(26)
-        empty_btn.setToolTip("Copia lo marcado al otro panel solo si esa propiedad existe allá y está vacía")
-        empty_btn.clicked.connect(self._bulk_copy_to_empty)
-        bl.addWidget(empty_btn)
-
         bl.addStretch()
-
-        # ── Segunda fila ──────────────────────────────────────────────────
-        bl = second
 
         # ── Add property ──────────────────────────────────────────────────
         add_prop_btn = QPushButton("＋ Propiedad")
@@ -263,21 +276,26 @@ class PropsPanel(QWidget):
         add_prop_btn.clicked.connect(self._prompt_add_prop)
         bl.addWidget(add_prop_btn)
 
-        self.sort_combo = QComboBox()
-        self.sort_combo.setFixedHeight(26)
-        self.sort_combo.addItems(["A → Z", "Z → A", "Como el otro panel"])
-        self.sort_combo.currentIndexChanged.connect(
-            lambda i: self.set_sort(("asc", "desc", "other")[i]))
-        bl.addWidget(self.sort_combo)
-
-        bl.addStretch()
-
         # Both panels checkbox
         self._both_panels_cb = QCheckBox("En ambos")
         self._both_panels_cb.setToolTip(
             "Cuando está activo, agregar propiedad la crea en ambos paneles"
         )
         bl.addWidget(self._both_panels_cb)
+
+        # ── Tercera fila ──────────────────────────────────────────────────
+        bl = third
+
+        self.sort_combo = QComboBox()
+        self.sort_combo.setFixedHeight(26)
+        self.sort_combo.addItems(["A → Z", "Z → A", "Como el otro panel"])
+        self.sort_combo.currentIndexChanged.connect(
+            lambda i: self.set_sort(("asc", "desc", "other")[i]))
+        bl.addWidget(self.sort_combo)
+        add_button(bl, "Ordenar el otro igual", "Pone el otro panel en el mismo orden que este",
+                   self.sort_other_like_this)
+
+        bl.addStretch()
 
         # Updated timestamp toggle
         self._updated_checkbox = QCheckBox("updated")
@@ -443,10 +461,22 @@ class PropsPanel(QWidget):
             self.sort_combo.setCurrentIndex(idx)
             self.sort_combo.blockSignals(False)
         mw = self._main_window()
-        if mw:
-            mw._recompare(silent=True)
-        else:
+        if not mw:
             self.rebuild_rows()
+            return
+        # Al reordenar se rehacen las filas: conservar lo marcado
+        marked = {p: [k for k, cb in p.row_checks.items() if cb.isChecked()]
+                  for p in (mw.left_panel, mw.right_panel)}
+        mw._recompare(silent=True)
+        for panel, keys in marked.items():
+            for key in keys:
+                panel.row_checks[key].setChecked(True)
+
+    def sort_other_like_this(self):
+        other = self._other_panel()
+        # Con "Como el otro panel" los dos ya están en el mismo orden
+        if other and self.sort_mode != "other":
+            other.set_sort(self.sort_mode)
 
     def _insert_row(self, key: str, val, paired: bool = True,
                     status: str = "", other_val=None):
@@ -643,6 +673,18 @@ class PropsPanel(QWidget):
         return [k for k, cb in self.row_checks.items()
                 if cb.isChecked() and not cb.parentWidget().isHidden()]
 
+    def mark_different(self):
+        """Marca lo que tiene dato acá y es distinto en el otro panel, dentro del filtro."""
+        other = self._other_panel()
+        if not other:
+            return
+        status = compare_props(self.note.props, other.note.props)
+        for key, cb in self.row_checks.items():
+            if not cb.parentWidget().isHidden():
+                cb.setChecked(status.get(key) != EQUAL and not is_blank(self.note.props[key]))
+        self._main_window().statusBar().showMessage(
+            f"{len(self._selected_keys())} propiedad(es) distintas marcadas.")
+
     def _bulk_apply(self):
         idx = self.bulk_combo.currentIndex()
         if idx < 0 or idx >= len(BULK_ACTIONS):
@@ -693,13 +735,10 @@ class PropsPanel(QWidget):
         import copy as _copy
         dst = mw.right_panel if self.side == "left" else mw.left_panel
 
-        def blank(v):
-            return v in ([], None) or str(v).strip().strip("'\"") in ("", "null", "~")
-
         done, skipped = [], []
         for key in self._selected_keys():
             src_val = self.note.props[key]
-            if key in dst.note.props and blank(dst.note.props[key]) and not blank(src_val):
+            if key in dst.note.props and is_blank(dst.note.props[key]) and not is_blank(src_val):
                 dst.set_prop(key, _copy.deepcopy(src_val))
                 done.append(key)
             else:
@@ -797,6 +836,10 @@ class PropsPanel(QWidget):
             mw.statusBar().showMessage(f"Propiedad '{new_key}' editada.")
 
     # ── Helpers ───────────────────────────────────────────────────────────
+
+    def _other_panel(self) -> "PropsPanel | None":
+        mw = self._main_window()
+        return (mw.right_panel if self.side == "left" else mw.left_panel) if mw else None
 
     def _main_window(self) -> "MainWindow | None":
         from ui.main_window import MainWindow

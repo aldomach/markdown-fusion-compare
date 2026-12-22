@@ -20,6 +20,9 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
   - Agregar como ítem de lista (no reemplaza, suma al array)
   - Copiar convertido a WikiLink (`[[enlace]]`)
   - Convertir a WikiLink en el mismo panel
+- **Marcar distintos** (en los dos paneles) marca lo que tiene dato y es distinto en el otro archivo
+- **Copiar marcados** y **Solo a vacíos** pasan lo marcado al otro panel, sin guardar el archivo
+- **Ordenar el otro igual** pone el otro panel en el mismo orden (A → Z o Z → A)
 - Conversión por lote: seleccioná múltiples propiedades con checkboxes y convertí todas a WikiLink de una vez
 
 ### Cuerpo de la nota
@@ -54,10 +57,12 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
 - Para sumar uno, creá `modulos/<nombre>.py` con una clase que herede de `ModuleWindow` y agregala a `MODULES` en `modulos/__init__.py`
 
 ### Módulo Inventario de PCs
-- **Leer PC** releva un equipo Linux por SSH con clave (sin contraseña); el equipo necesita `python3`
+- **Leer PC** releva equipos Linux o Windows por SSH, o la PC Windows donde corre la app con **Esta PC**
+- Entra con la clave del agente SSH (por ejemplo KeePassXC) o con usuario y contraseña; la contraseña no se guarda
+- Una PC Linux necesita `python3`. Una PC Windows necesita **OpenSSH Server** instalado e iniciado; si no lo tiene, usá `Recolectar-InventarioPC.ps1` en esa PC y después **Abrir JSON…**
 - Si la huella del equipo es nueva o cambió, la muestra y pide confirmación antes de registrarla
 - Busca la ficha por MAC en la bóveda o en la carpeta elegida
-- **Marcar distintos** y **Aplicar marcados →** pasan los datos a la ficha, con confirmación, backup en `inventario/backups-fichas` de la bóveda y registro en incidencias
+- **Guardar marcados en la ficha** escribe lo marcado en el panel izquierdo, con confirmación, backup en `inventario/backups-fichas` de la bóveda y registro en incidencias
 - Cada lectura por SSH queda en `inventario/historial-mac` de la bóveda
 - El **Abrir JSON** del módulo adapta la lectura a las propiedades de la ficha; el **Abrir…** de cada panel carga todos los campos del JSON
 
@@ -65,7 +70,7 @@ Herramienta de escritorio para comparar y fusionar dos notas Markdown de Obsidia
 ```bash
 python relevar.py 192.168.0.10 192.168.0.11
 ```
-Guarda un JSON por PC en el historial de la bóveda elegida en la app (o en `--salida CARPETA`) y no modifica fichas. Abrilo con **Abrir JSON** en Módulos → Inventario de PCs.
+Con `--windows` lee PCs Windows y con `--contrasena` pide la contraseña. Guarda un JSON por PC en el historial de la bóveda elegida en la app (o en `--salida CARPETA`) y no modifica fichas. Abrilo con **Abrir JSON** en Módulos → Inventario de PCs.
 
 ### Plantillas
 - Guarda un archivo `.md` con el frontmatter YAML en blanco a partir de las propiedades de ambos archivos
@@ -77,9 +82,10 @@ Guarda un JSON por PC en el historial de la bóveda elegida en la app (o en `--s
 
 - Python 3.10 o superior
 - PySide6
+- paramiko (solo para leer PCs con contraseña)
 
 ```
-pip install PySide6
+pip install -r requirements.txt
 ```
 
 ---

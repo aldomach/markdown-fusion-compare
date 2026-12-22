@@ -35,8 +35,9 @@ class ModuleWindow(QWidget):
         self.content.addLayout(row)
         return row
 
-    def button(self, layout, label, slot):
+    def button(self, layout, label, slot, tooltip=""):
         button = QPushButton(label)
+        button.setToolTip(tooltip)
         button.setObjectName("BodyBtn")
         button.clicked.connect(lambda _=False: slot())
         layout.addWidget(button)

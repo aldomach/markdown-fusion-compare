@@ -2,7 +2,16 @@
 
 ## [0.12.0] — Módulos en ventana propia
 
+### Nuevas funciones
+- **Inventario de PCs Windows** — por SSH, o «Esta PC» para la computadora donde corre la app
+- **Usuario y contraseña** — alternativa a la clave SSH; la contraseña no se guarda
+- **Marcar distintos** y **Ordenar el otro igual** en los dos paneles, para cualquier nota
+
 ### Cambios
+- «Aplicar marcados →» pasa a llamarse «Guardar marcados en la ficha»; los botones del
+  módulo tienen nombres más claros y explicación al pasar el mouse
+- El módulo avisa antes de descartar cambios sin guardar en los paneles
+- Reordenar conserva las propiedades marcadas
 - **Menú Módulos** — la barra de inventario sale de la ventana principal y pasa a
   «Inventario de PCs», una ventana aparte con los mismos botones ordenados en pasos
 - La ventana del módulo muestra sus propios mensajes de estado y, si se cierra y se

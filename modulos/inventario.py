@@ -1,12 +1,12 @@
 """Módulo de inventario: lectura de la PC al panel izquierdo, ficha al derecho."""
 import json
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QThread, Signal
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
-                               QMessageBox)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+                               QLineEdit, QMessageBox)
 
-from core.compare import DIFF, EMPTY_DIFF, LEFT_ONLY, WIKI_DIFF, compare_props
 from inventario import collect, history, vault
 from modulos.base import ModuleWindow
 
@@ -17,13 +17,13 @@ class Reader(QThread):
     done = Signal(dict)
     failed = Signal(str)
 
-    def __init__(self, host, user, parent):
+    def __init__(self, read, parent):
         super().__init__(parent)
-        self.host, self.user = host, user
+        self.read = read
 
     def run(self):
         try:
-            self.done.emit(collect.read_linux(self.host, self.user))
+            self.done.emit(self.read())
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -35,22 +35,43 @@ class InventoryWindow(ModuleWindow):
         self.reading = None
         self.settings = QSettings("aldo", "markdown-fusion-compare")
 
-        row = self.section("1. Datos de la PC")
+        row = self.section("1. Leer la PC")
+        self.system = QComboBox()
+        self.system.addItem("Linux", "linux")
+        self.system.addItem("Windows", "windows")
+        if sys.platform == "win32":
+            self.system.addItem("Esta PC", "local")
+        self.system.setToolTip("Linux y Windows se leen por SSH. «Esta PC» lee la computadora donde corre la app.")
         self.host = QLineEdit(placeholderText="IP o hostname")
         self.user = QComboBox(editable=True)
         self.user.addItems(["administrador", "servicio"])
+        self.password = QLineEdit(placeholderText="Contraseña (vacía: clave SSH)")
+        self.password.setEchoMode(QLineEdit.Password)
+        self.password.setToolTip("Vacía, usa la clave del agente SSH (por ejemplo KeePassXC). No se guarda.")
+        row.addWidget(self.system)
         row.addWidget(self.host, stretch=1)
         row.addWidget(self.user)
-        self.read_button = self.button(row, "Leer PC", self.read)
-        self.button(row, "Abrir JSON", self.open_json)
-        self.button(row, "Otra PC", self.reset)
+        row.addWidget(self.password, stretch=2)
+        self.system.currentIndexChanged.connect(self.update_fields)
 
-        row = self.section("2. Ficha")
-        self.button(row, "Bóveda…", self.change_vault)
-        self.button(row, "Carpeta de notas…", self.change_folder)
-        self.button(row, "Toda la bóveda", self.clear_folder)
-        self.button(row, "Buscar por MAC", self.search)
-        self.button(row, "Elegir ficha", self.choose)
+        row = QHBoxLayout()
+        self.content.addLayout(row)
+        self.read_button = self.button(row, "Leer PC", self.guarded(self.read),
+                                       "Lee la PC, guarda la lectura en el historial y busca su ficha")
+        self.button(row, "Abrir JSON…", self.guarded(self.open_json), "Carga una lectura guardada en un archivo")
+        self.button(row, "Limpiar", self.guarded(self.reset),
+                    "Vacía los dos paneles y los datos de conexión para empezar con otra PC. No borra archivos")
+        row.addStretch()
+
+        row = self.section("2. Buscar la ficha")
+        self.button(row, "Elegir bóveda…", self.guarded(self.change_vault),
+                    "Carpeta raíz de Obsidian: ahí están las fichas, el historial y los backups")
+        self.button(row, "Limitar a carpeta…", self.guarded(self.change_folder),
+                    "Busca fichas solo dentro de una carpeta de la bóveda")
+        self.button(row, "Quitar límite", self.guarded(self.clear_folder), "Vuelve a buscar en toda la bóveda")
+        self.button(row, "Buscar por MAC", self.guarded(self.search),
+                    "Repite la búsqueda de la ficha con la MAC de la PC leída. Al leer ya se hace sola")
+        self.button(row, "Elegir ficha…", self.guarded(self.choose), "Abre la ficha a mano")
         row.addStretch()
         self.where = QLabel()
         self.where.setObjectName("BarLabel")
@@ -58,11 +79,26 @@ class InventoryWindow(ModuleWindow):
         self.content.addWidget(self.where)
         self.update_where()
 
-        row = self.section("3. Comparar y aplicar")
-        self.button(row, "Ordenar ambos ⇅", self.toggle_sort)
-        self.button(row, "Marcar distintos", self.mark)
-        self.button(row, "Aplicar marcados →", self.apply)
+        row = self.section("3. Actualizar la ficha")
+        self.button(row, "Guardar marcados en la ficha", self.apply,
+                    "Escribe en el archivo de la ficha lo marcado en el panel izquierdo, con backup y registro en incidencias")
         row.addStretch()
+
+    def update_fields(self):
+        remote = self.system.currentData() != "local"
+        for field in (self.host, self.user, self.password):
+            field.setEnabled(remote)
+
+    def guarded(self, slot):
+        """Avisa antes de una acción que reemplaza paneles con cambios sin guardar."""
+        def run():
+            panels = (self.win.left_panel, self.win.right_panel)
+            if any(p.note.dirty for p in panels) and QMessageBox.question(
+                    self, "Cambios sin guardar",
+                    "Hay cambios sin guardar en los paneles y se van a perder. ¿Seguir?") != QMessageBox.Yes:
+                return
+            slot()
+        return run
 
     def saved_dir(self, key):
         path = self.settings.value(key, "")
@@ -107,12 +143,6 @@ class InventoryWindow(ModuleWindow):
         self.update_where()
         self.research()
 
-    def toggle_sort(self):
-        mode = "desc" if self.win.left_panel.sort_mode == "asc" else "asc"
-        self.win.right_panel.sort_mode = mode
-        self.win.left_panel.set_sort(mode)
-        self.win.right_panel.set_sort(mode)
-
     def research(self):
         self.clear_note()
         if self.reading:
@@ -133,15 +163,19 @@ class InventoryWindow(ModuleWindow):
         self.clear_panel(self.win.left_panel)
         self.clear_panel(self.win.right_panel)
         self.host.clear()
+        self.password.clear()
         self.host.setFocus()
         self.status("Listo para otra PC.")
 
     def read(self):
         if not self.vault_path():
             return
-        self.status("Consultando por SSH…")
+        host, user = self.host.text().strip(), self.user.currentText().strip()
+        password, system = self.password.text(), self.system.currentData()
+        self.status("Leyendo esta PC…" if system == "local" else f"Leyendo {host} por SSH…")
         self.read_button.setEnabled(False)
-        reader = Reader(self.host.text().strip(), self.user.currentText().strip(), self)
+        reader = Reader(collect.read_this_pc if system == "local" else
+                        lambda: collect.read_pc(host, user, password, system), self)
         reader.done.connect(self.on_reading)
         reader.failed.connect(self.on_error)
         reader.finished.connect(lambda: self.read_button.setEnabled(True))
@@ -150,6 +184,8 @@ class InventoryWindow(ModuleWindow):
     def on_error(self, error):
         self.status("Error de lectura")
         if "Host key verification failed" not in error:
+            if "Permission denied" in error and not self.password.text():
+                error += "\n\nNo hay una clave SSH aceptada por esa PC. Escribí la contraseña o cargá la clave en el agente."
             QMessageBox.critical(self, "No se pudo leer la PC", error)
             return
         host = self.host.text().strip()
@@ -214,7 +250,7 @@ class InventoryWindow(ModuleWindow):
         self.clear_note()
         if not matches:
             return QMessageBox.information(self, "Ficha", "Ninguna ficha tiene esa MAC. "
-                                           "Cambiá la carpeta o usá «Elegir ficha».")
+                                           "Cambiá la carpeta o usá «Elegir ficha…».")
         names = [str(p.relative_to(root)) for p in matches]
         name, ok = QInputDialog.getItem(self, "MAC repetida", "Elegí la ficha:", names, 0, False)
         if ok:
@@ -234,13 +270,6 @@ class InventoryWindow(ModuleWindow):
         if self.reading:
             self.show_reading()
         self.status(f"Ficha: {path}")
-
-    def mark(self):
-        reading = self.win.left_panel.note.props
-        status = compare_props(reading, self.win.right_panel.note.props)
-        for key, box in self.win.left_panel.row_checks.items():
-            changed = status.get(key) in (DIFF, EMPTY_DIFF, LEFT_ONLY, WIKI_DIFF)
-            box.setChecked(changed and reading[key] not in EMPTY)
 
     def apply(self):
         source, target = self.win.left_panel, self.win.right_panel
