@@ -1,13 +1,14 @@
-"""Barra de inventario: lectura de la PC a la izquierda, ficha a la derecha."""
+"""Módulo de inventario: lectura de la PC al panel izquierdo, ficha al derecho."""
 import json
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QThread, Signal
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QMessageBox, QPushButton, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
+                               QMessageBox)
 
 from core.compare import DIFF, EMPTY_DIFF, LEFT_ONLY, WIKI_DIFF, compare_props
 from inventario import collect, history, vault
+from modulos.base import ModuleWindow
 
 EMPTY = ("", "''", '""', "null", [])
 
@@ -27,53 +28,41 @@ class Reader(QThread):
             self.failed.emit(str(exc))
 
 
-class InventoryBar(QFrame):
-    def __init__(self, window):
-        super().__init__(window)
-        self.win = window
+class InventoryWindow(ModuleWindow):
+    title = "Inventario de PCs"
+
+    def build(self):
         self.reading = None
         self.settings = QSettings("aldo", "markdown-fusion-compare")
-        self.setObjectName("BottomBar")
-        root = QVBoxLayout(self)
-        root.setContentsMargins(10, 4, 10, 4)
-        first, second = QHBoxLayout(), QHBoxLayout()
-        root.addLayout(first)
-        root.addLayout(second)
 
+        row = self.section("1. Datos de la PC")
         self.host = QLineEdit(placeholderText="IP o hostname")
-        self.host.setMaximumWidth(160)
         self.user = QComboBox(editable=True)
         self.user.addItems(["administrador", "servicio"])
-        first.addWidget(self.host)
-        first.addWidget(self.user)
-        self.read_button = self.button(first, "Leer PC", self.read)
-        self.button(first, "Abrir JSON", self.open_json)
-        self.button(first, "Otra PC", self.reset)
-        first.addStretch()
-        self.button(first, "Marcar distintos", self.mark)
-        self.button(first, "Aplicar marcados →", self.apply)
+        row.addWidget(self.host, stretch=1)
+        row.addWidget(self.user)
+        self.read_button = self.button(row, "Leer PC", self.read)
+        self.button(row, "Abrir JSON", self.open_json)
+        self.button(row, "Otra PC", self.reset)
 
-        self.button(second, "Bóveda…", self.change_vault)
-        self.button(second, "Carpeta de notas…", self.change_folder)
-        self.button(second, "Toda la bóveda", self.clear_folder)
-        self.button(second, "Ordenar ambos ⇅", self.toggle_sort)
-        self.button(second, "Buscar por MAC", self.search)
-        self.button(second, "Elegir ficha", self.choose)
+        row = self.section("2. Ficha")
+        self.button(row, "Bóveda…", self.change_vault)
+        self.button(row, "Carpeta de notas…", self.change_folder)
+        self.button(row, "Toda la bóveda", self.clear_folder)
+        self.button(row, "Buscar por MAC", self.search)
+        self.button(row, "Elegir ficha", self.choose)
+        row.addStretch()
         self.where = QLabel()
         self.where.setObjectName("BarLabel")
-        second.addWidget(self.where)
-        second.addStretch()
+        self.where.setWordWrap(True)
+        self.content.addWidget(self.where)
         self.update_where()
 
-    def button(self, layout, label, slot):
-        button = QPushButton(label)
-        button.setObjectName("BodyBtn")
-        button.clicked.connect(lambda _=False: slot())
-        layout.addWidget(button)
-        return button
-
-    def status(self, text):
-        self.win.statusBar().showMessage(text)
+        row = self.section("3. Comparar y aplicar")
+        self.button(row, "Ordenar ambos ⇅", self.toggle_sort)
+        self.button(row, "Marcar distintos", self.mark)
+        self.button(row, "Aplicar marcados →", self.apply)
+        row.addStretch()
 
     def saved_dir(self, key):
         path = self.settings.value(key, "")

@@ -6,7 +6,7 @@ Uso:
     python relevar.py 192.168.0.10 --salida C:/relevamientos
 
 Sin --salida guarda en inventario/historial-mac de la bóveda elegida en la app,
-igual que «Leer PC». Después: barra de inventario → «Abrir JSON».
+igual que «Leer PC». Después: menú Módulos → Inventario de PCs → «Abrir JSON».
 No modifica ninguna ficha.
 """
 import argparse

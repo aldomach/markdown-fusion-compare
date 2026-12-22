@@ -123,6 +123,11 @@ QStatusBar {
     border-top: 1px solid #313244; font-size: 11px;
 }
 
+/* ── Menu bar ── */
+QMenuBar { background: #181825; border-bottom: 1px solid #313244; }
+QMenuBar::item          { padding: 4px 10px; background: transparent; }
+QMenuBar::item:selected { background: #313244; color: #89b4fa; }
+
 /* ── Context menu ── */
 QMenu {
     background: #24243e; border: 1px solid #45475a;

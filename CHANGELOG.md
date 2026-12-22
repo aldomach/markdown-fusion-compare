@@ -1,5 +1,16 @@
 # Changelog — Obsidian Markdown Comparator
 
+## [0.12.0] — Módulos en ventana propia
+
+### Cambios
+- **Menú Módulos** — la barra de inventario sale de la ventana principal y pasa a
+  «Inventario de PCs», una ventana aparte con los mismos botones ordenados en pasos
+- La ventana del módulo muestra sus propios mensajes de estado y, si se cierra y se
+  vuelve a abrir, conserva la lectura
+
+### Cambios internos
+- `modulos/` — cada módulo es una clase que hereda de `ModuleWindow` y se suma a `MODULES`
+
 ## [0.11.0] — Filtro de propiedades y relevamiento por consola
 
 ### Nuevas funciones

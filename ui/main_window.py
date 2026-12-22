@@ -4,6 +4,7 @@ MainWindow: top-level window.
 - Two PropsPanel side by side in a QSplitter
 - Compact bottom bar (body copy, recompare, save template)
 - No toolbar (all actions live in the panels or bottom bar)
+- "Módulos" menu: each module (modulos/) opens in its own window
 - Auto-compare when both panels have a file loaded
 """
 
@@ -22,7 +23,7 @@ from core.utils import merge_body, find_common_words, apply_wikilinks_to_body
 from core.yaml_parser import serialize_frontmatter
 from ui.props_panel import PropsPanel
 from ui.dialogs import BodyCopyDialog, TemplateSaveDialog
-from ui.inventory_bar import InventoryBar
+from modulos import MODULES
 
 
 class MainWindow(QMainWindow):
@@ -31,6 +32,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Obsidian Markdown Comparator")
         self.setMinimumSize(1100, 700)
         self._build_ui()
+        self._build_modules_menu()
         self.statusBar().showMessage("Abre dos archivos Markdown para comenzar.")
 
     # ── Build ─────────────────────────────────────────────────────────────
@@ -66,7 +68,6 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([500, 500])
 
         root.addWidget(self.splitter, stretch=1)
-        root.addWidget(InventoryBar(self), stretch=0)
         root.addWidget(self._build_bottom_bar(), stretch=0)
 
     def _build_bottom_bar(self) -> QFrame:
@@ -121,6 +122,24 @@ class MainWindow(QMainWindow):
         bl.addWidget(btn_template)
 
         return bar
+
+    # ── Módulos ───────────────────────────────────────────────────────────
+
+    def _build_modules_menu(self):
+        self._module_windows = {}
+        menu = self._modules_menu = self.menuBar().addMenu("&Módulos")
+        for module in MODULES:
+            menu.addAction(module.title + "…").triggered.connect(
+                lambda _=False, m=module: self.open_module(m))
+
+    def open_module(self, module):
+        """Abre la ventana del módulo; al cerrarla y reabrirla conserva su estado."""
+        window = self._module_windows.get(module)
+        if window is None:
+            window = self._module_windows[module] = module(self)
+        window.show()
+        window.raise_()
+        window.activateWindow()
 
     # ── Sync view ─────────────────────────────────────────────────────────
 
